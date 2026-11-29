@@ -251,6 +251,50 @@ func TestComboBox_RoundedFocusedHoverOnlyTintsArrow(t *testing.T) {
 	}
 }
 
+func TestComboBox_RoundedHoverTintsFollowMouseDropdownRow(t *testing.T) {
+	roundedButtonEnv(t, "gogpu", GlyphStyleRounded)
+	SetDefaultPalette()
+	cb := NewComboBox(1, 1, 20, []string{"One", "Two"})
+	if !cb.Menu.HoverTint {
+		t.Fatal("ComboBox dropdown does not enable hover tint")
+	}
+	cb.Menu.SetPosition(1, 0, 15, 3)
+	draw := func() *ScreenBuf {
+		scr := NewSilentScreenBuf()
+		scr.AllocBuf(20, 5)
+		cb.Menu.Show(scr)
+		return scr
+	}
+
+	base := draw()
+	if !cb.Menu.ProcessMouse(&vtinput.InputEvent{
+		Type: vtinput.MouseEventType, MouseEventFlags: vtinput.MouseMoved,
+		MouseX: 2, MouseY: 2,
+	}) {
+		t.Fatal("moving over a dropdown item did not request redraw")
+	}
+	if cb.Menu.SelectPos != 1 {
+		t.Fatalf("follow-to-mouse selected row = %d, want 1", cb.Menu.SelectPos)
+	}
+	after := draw()
+	beforeAttr := base.GetCell(3, 2).Attributes
+	afterAttr := after.GetCell(3, 2).Attributes
+	if sameBackground(beforeAttr, afterAttr) {
+		t.Fatal("expanded ComboBox row under the pointer did not receive a hover tint")
+	}
+	if got := contrastRatioRGB(attrColorRGB(afterAttr, false), attrColorRGB(afterAttr, true)); got < roundedButtonMinContrast {
+		t.Errorf("hovered dropdown contrast = %.2f, want >= %.1f", got, roundedButtonMinContrast)
+	}
+
+	cb.Menu.ProcessMouse(&vtinput.InputEvent{
+		Type: vtinput.MouseEventType, MouseEventFlags: vtinput.MouseMoved,
+		MouseX: 18, MouseY: 2,
+	})
+	if cb.Menu.hoverIdx != -1 {
+		t.Fatal("dropdown hover tint remained after the pointer left the menu")
+	}
+}
+
 func TestComboBox_EditableClickMovesCursor(t *testing.T) {
 	cb := NewComboBox(5, 2, 20, []string{"One", "Two"})
 	cb.Edit.SetText("abcdef")

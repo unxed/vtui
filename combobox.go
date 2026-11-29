@@ -38,6 +38,7 @@ func NewComboBox(x, y, width int, items []string) *ComboBox {
 	cb.Menu.ColorBoxIdx = ColDialogComboBox
 	cb.Menu.ColorTitleIdx = ColDialogComboTitle
 	cb.Menu.BoxType = SingleBox
+	cb.Menu.HoverTint = true
 	if cb.Menu.ScrollBar != nil {
 		cb.Menu.ScrollBar.ColorIdx = ColDialogComboScrollbar
 	}

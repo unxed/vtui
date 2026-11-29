@@ -72,7 +72,11 @@ type VMenu struct {
 	OnKeyDown      func(*vtinput.InputEvent) bool
 	HideShadow     bool
 	mouseSelecting bool
-	BoxType        int
+	// HoverTint adds the subtle rounded-style pointer tint without changing
+	// the menu's existing follow-the-mouse selection behaviour.
+	HoverTint bool
+	hoverIdx  int
+	BoxType   int
 
 	// parentMenu and activeSub link a chain of nested menus. Only the
 	// deepest one is on top of the frame stack and sees input, so closing
@@ -147,6 +151,7 @@ func NewVMenu(title string) *VMenu {
 		BoxType:                   DoubleBox,
 	}
 	m.canFocus = true
+	m.hoverIdx = -1
 	m.Wrap = true
 	m.WheelArea = WheelAreaMenu
 	m.IsSelectable = func(i int) bool {
@@ -691,13 +696,17 @@ func (m *VMenu) ProcessMouse(e *vtinput.InputEvent) bool {
 
 	if (e.MouseEventFlags & vtinput.MouseMoved) != 0 {
 		mx := int(e.MouseX)
-		if mx <= m.X1 || mx >= m.X2 {
-			return false
+		hoverIdx := -1
+		if mx > m.X1 && mx < m.X2 {
+			hoverIdx = m.GetClickIndex(int(e.MouseY))
 		}
-
-		hoverIdx := m.GetClickIndex(int(e.MouseY))
+		hoverChanged := false
+		if m.HoverTint && hoverIdx != m.hoverIdx {
+			m.hoverIdx = hoverIdx
+			hoverChanged = true
+		}
 		if hoverIdx == -1 {
-			return false
+			return hoverChanged
 		}
 		// Rows past len(Items) belong to virtual consumers that only set
 		// ItemCount; they are plain selectable rows, not separators.
@@ -838,6 +847,10 @@ func (m *VMenu) DisplayObject(scr *ScreenBuf) {
 		}
 		if isDisabled {
 			itemAttr, hiAttr = DimColor(itemAttr), DimColor(hiAttr)
+		}
+		if m.HoverTint && itemIdx == m.hoverIdx && !isDisabled && roundedButtonsActive() {
+			itemAttr = roundedListHoverAttr(itemAttr)
+			hiAttr = roundedListHoverAttr(hiAttr)
 		}
 
 		// Calculate layout
