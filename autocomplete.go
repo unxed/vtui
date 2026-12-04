@@ -245,6 +245,7 @@ func (ac *AutoCompleteMenu) previewHistoryItem(idx int) {
 	}
 	ac.Edit.SetText(text)
 	ac.Edit.curPos = len(ac.Edit.text)
+	ac.Edit.clearFlag = false
 }
 
 func (ac *AutoCompleteMenu) restoreSearchText() {
@@ -259,6 +260,32 @@ func (ac *AutoCompleteMenu) restoreSearchText() {
 func (ac *AutoCompleteMenu) dropChoice() {
 	ac.chosen = false
 	ac.showCursor(false)
+}
+
+// editingKey reports keys that edit or move through the text in the field.
+// Once the user explicitly previews a history row, those keys act on that row
+// rather than restoring the query that opened the menu.
+func editingKey(e *vtinput.InputEvent) bool {
+	if e.Char != 0 && (e.ControlKeyState&(vtinput.LeftCtrlPressed|vtinput.RightCtrlPressed|vtinput.LeftAltPressed|vtinput.RightAltPressed)) == 0 {
+		return true
+	}
+	switch e.VirtualKeyCode {
+	case vtinput.VK_LEFT, vtinput.VK_RIGHT, vtinput.VK_HOME, vtinput.VK_END, vtinput.VK_BACK:
+		return true
+	case vtinput.VK_DELETE:
+		return (e.ControlKeyState & vtinput.ShiftPressed) == 0
+	default:
+		return false
+	}
+}
+
+func (ac *AutoCompleteMenu) hasSelectedHistoryItem() bool {
+	idx := ac.lb.SelectPos
+	if !ac.chosen || idx < 0 || idx >= len(ac.items) {
+		return false
+	}
+	it := ac.items[idx]
+	return !it.Separator && it.ReplaceTo <= it.ReplaceFrom && !it.DisplayBlank
 }
 
 // IsBusy reports true if the underlying frame is busy (e.g. PanelsFrame in console view),
@@ -754,7 +781,8 @@ func (ac *AutoCompleteMenu) ProcessKey(e *vtinput.InputEvent) bool {
 		// Plain Del on a history entry the user picked clears the whole list,
 		// as it does in every other history list (f4 #1155). Without a pick
 		// the focus is still on the text, and Del edits it.
-		if ac.chosen && (e.ControlKeyState&(vtinput.LeftCtrlPressed|vtinput.RightCtrlPressed|vtinput.LeftAltPressed|vtinput.RightAltPressed)) == 0 &&
+		if ac.chosen && !(ac.Edit.HistorySearchKeepTypedText && ac.hasSelectedHistoryItem()) &&
+			(e.ControlKeyState&(vtinput.LeftCtrlPressed|vtinput.RightCtrlPressed|vtinput.LeftAltPressed|vtinput.RightAltPressed)) == 0 &&
 			ac.lb.SelectPos >= 0 && ac.lb.SelectPos < len(ac.items) {
 			it := ac.items[ac.lb.SelectPos]
 			if !it.Separator && it.ReplaceTo <= it.ReplaceFrom {
@@ -770,8 +798,18 @@ func (ac *AutoCompleteMenu) ProcessKey(e *vtinput.InputEvent) bool {
 		}
 	}
 
-	// Typing while a suggestion is previewed edits the user's query, not the
-	// temporary history value. Recompute matches only after that edit.
+	if ac.Edit.HistorySearchKeepTypedText && ac.hasSelectedHistoryItem() && editingKey(e) {
+		// A history row is only a preview until the user edits it. Keep that
+		// value, close the suggestions, and apply the key to the edit control.
+		// The blank query row is deliberately excluded: editing it continues the
+		// history search as before.
+		edit := ac.Edit
+		ac.Close()
+		return edit.ProcessKey(e)
+	}
+
+	// Typing without an explicit history choice edits the user's query.
+	// Recompute matches only after that edit.
 	ac.restoreSearchText()
 	oldText := ac.Edit.GetText()
 	handled := ac.Edit.ProcessKey(e)

@@ -139,6 +139,64 @@ func TestAutoComplete_HistorySearchPreviewsOnlyExplicitSelection(t *testing.T) {
 	}
 }
 
+func TestAutoComplete_HistorySearchEditsSelectedMatch(t *testing.T) {
+	SetDefaultPalette()
+	fm := FrameManager
+	fm.Init(NewSilentScreenBuf())
+
+	edit := NewEdit(0, 0, 40, "git")
+	edit.History = []string{"git status", "git commit"}
+	edit.HistorySearchKeepTypedText = true
+	ac := NewAutoCompleteMenu(edit)
+	fm.Push(ac)
+	ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_DOWN}) // blank query row
+	ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_DOWN}) // first match
+	if got := edit.GetText(); got != "git status" {
+		t.Fatalf("preview text = %q, want selected history value", got)
+	}
+
+	if !ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_LEFT}) {
+		t.Fatal("left-arrow edit was not handled")
+	}
+	if !ac.IsDone() {
+		t.Fatal("editing the selected value left the completion menu open")
+	}
+	if edit.curPos != len([]rune("git status"))-1 {
+		t.Fatalf("cursor position = %d, want one rune before end", edit.curPos)
+	}
+
+	if !edit.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, Char: '!', VirtualKeyCode: vtinput.VK_1}) {
+		t.Fatal("character insertion was not handled")
+	}
+	if got := edit.GetText(); got != "git statu!s" {
+		t.Fatalf("edited selected value = %q, want %q", got, "git statu!s")
+	}
+}
+
+func TestAutoComplete_HistorySearchTypingEditsSelectedMatch(t *testing.T) {
+	SetDefaultPalette()
+	fm := FrameManager
+	fm.Init(NewSilentScreenBuf())
+
+	edit := NewEdit(0, 0, 40, "git")
+	edit.History = []string{"git status"}
+	edit.HistorySearchKeepTypedText = true
+	ac := NewAutoCompleteMenu(edit)
+	fm.Push(ac)
+	ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_DOWN}) // blank query row
+	ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_DOWN}) // history match
+
+	if !ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, Char: '!', VirtualKeyCode: vtinput.VK_1}) {
+		t.Fatal("typing while a history match was selected was not handled")
+	}
+	if !ac.IsDone() {
+		t.Fatal("typing into the selected match left the completion menu open")
+	}
+	if got := edit.GetText(); got != "git status!" {
+		t.Fatalf("typed selected value = %q, want %q", got, "git status!")
+	}
+}
+
 func TestAutoComplete_HistorySearchPreviewFollowsWheelAndHover(t *testing.T) {
 	SetDefaultPalette()
 	fm := FrameManager
