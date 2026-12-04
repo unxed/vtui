@@ -781,7 +781,7 @@ func (ac *AutoCompleteMenu) ProcessKey(e *vtinput.InputEvent) bool {
 		// Plain Del on a history entry the user picked clears the whole list,
 		// as it does in every other history list (f4 #1155). Without a pick
 		// the focus is still on the text, and Del edits it.
-		if ac.chosen && !(ac.Edit.HistorySearchKeepTypedText && ac.hasSelectedHistoryItem()) &&
+		if ac.chosen && (!ac.Edit.HistorySearchKeepTypedText || !ac.hasSelectedHistoryItem()) &&
 			(e.ControlKeyState&(vtinput.LeftCtrlPressed|vtinput.RightCtrlPressed|vtinput.LeftAltPressed|vtinput.RightAltPressed)) == 0 &&
 			ac.lb.SelectPos >= 0 && ac.lb.SelectPos < len(ac.items) {
 			it := ac.items[ac.lb.SelectPos]
