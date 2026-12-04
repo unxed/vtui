@@ -139,6 +139,64 @@ func TestAutoComplete_HistorySearchPreviewsOnlyExplicitSelection(t *testing.T) {
 	}
 }
 
+func TestAutoComplete_EditSelectedHistoryValue(t *testing.T) {
+	tests := []struct {
+		name string
+		pick func(*AutoCompleteMenu)
+	}{
+		{
+			name: "keyboard",
+			pick: func(ac *AutoCompleteMenu) {
+				down := &vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_DOWN}
+				ac.ProcessKey(down) // blank row preserves the query
+				ac.ProcessKey(down) // choose the history value
+			},
+		},
+		{
+			name: "hover",
+			pick: func(ac *AutoCompleteMenu) {
+				ac.choose(1)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			SetDefaultPalette()
+			fm := FrameManager
+			fm.Init(NewSilentScreenBuf())
+			edit := NewEdit(0, 0, 40, "git")
+			edit.History = []string{"git status"}
+			edit.HistorySearchKeepTypedText = true
+			ac := NewAutoCompleteMenu(edit)
+			ac.SetPosition(2, 2, 40, 10)
+			fm.Push(ac)
+			tt.pick(ac)
+			if got := edit.GetText(); got != "git status" {
+				t.Fatalf("selected text = %q, want %q", got, "git status")
+			}
+
+			left := &vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_LEFT}
+			if !ac.ProcessKey(left) {
+				t.Fatal("left arrow was not handled")
+			}
+			if !ac.IsDone() {
+				t.Fatal("editing the selected history value left the suggestion menu open")
+			}
+			if got, want := edit.curPos, len([]rune("git status"))-1; got != want {
+				t.Fatalf("cursor = %d, want %d", got, want)
+			}
+
+			insert := &vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, Char: '!', VirtualKeyCode: vtinput.VK_1}
+			if !edit.ProcessKey(insert) {
+				t.Fatal("typing after selection was not handled")
+			}
+			if got, want := edit.GetText(), "git statu!s"; got != want {
+				t.Fatalf("edited text = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestAutoComplete_HistorySearchPreviewFollowsWheelAndHover(t *testing.T) {
 	SetDefaultPalette()
 	fm := FrameManager

@@ -261,6 +261,25 @@ func (ac *AutoCompleteMenu) dropChoice() {
 	ac.showCursor(false)
 }
 
+// editsChosenHistory reports whether e should edit the history value the user
+// has explicitly selected, rather than resume filtering the original query.
+func (ac *AutoCompleteMenu) editsChosenHistory(e *vtinput.InputEvent) bool {
+	if !ac.Edit.HistorySearchKeepTypedText || !ac.chosen || ac.lb.SelectPos < 0 || ac.lb.SelectPos >= len(ac.items) {
+		return false
+	}
+	it := ac.items[ac.lb.SelectPos]
+	if it.Separator || it.DisplayBlank || it.ReplaceTo > it.ReplaceFrom {
+		return false
+	}
+	switch e.VirtualKeyCode {
+	case vtinput.VK_LEFT, vtinput.VK_RIGHT, vtinput.VK_HOME, vtinput.VK_END,
+		vtinput.VK_BACK, vtinput.VK_DELETE:
+		return true
+	default:
+		return e.Char != 0
+	}
+}
+
 // IsBusy reports true if the underlying frame is busy (e.g. PanelsFrame in console view),
 // suppressing full-screen Flush passes that would otherwise overwrite host console history.
 func (ac *AutoCompleteMenu) IsBusy() bool {
@@ -768,6 +787,12 @@ func (ac *AutoCompleteMenu) ProcessKey(e *vtinput.InputEvent) bool {
 				return true
 			}
 		}
+	}
+	if ac.editsChosenHistory(e) {
+		// The selected value is already shown in Edit. Close the suggestions
+		// without restoring the query, then let the field process this key.
+		ac.Close()
+		return ac.Edit.ProcessKey(e)
 	}
 
 	// Typing while a suggestion is previewed edits the user's query, not the
