@@ -173,6 +173,59 @@ func TestAutoComplete_HistorySearchEditsSelectedMatch(t *testing.T) {
 	}
 }
 
+func TestAutoComplete_HistorySearchEscapeKeepsSelectedMatch(t *testing.T) {
+	SetDefaultPalette()
+	fm := FrameManager
+	fm.Init(NewSilentScreenBuf())
+
+	edit := NewEdit(0, 0, 40, "git")
+	edit.History = []string{"git status", "git commit"}
+	edit.HistorySearchKeepTypedText = true
+	ac := NewAutoCompleteMenu(edit)
+	fm.Push(ac)
+	ac.choose(1)
+
+	if !ac.ProcessKey(&vtinput.InputEvent{Type: vtinput.KeyEventType, KeyDown: true, VirtualKeyCode: vtinput.VK_ESCAPE}) {
+		t.Fatal("Escape was not handled")
+	}
+	if !ac.IsDone() {
+		t.Fatal("Escape left the history menu open")
+	}
+	if got := edit.GetText(); got != "git status" {
+		t.Fatalf("Escape restored %q, want selected history value", got)
+	}
+}
+
+func TestAutoComplete_HistorySearchClickSelectedMatchClosesMenu(t *testing.T) {
+	SetDefaultPalette()
+	fm := FrameManager
+	fm.Init(NewSilentScreenBuf())
+
+	edit := NewEdit(0, 0, 40, "git")
+	edit.History = []string{"git status", "git commit"}
+	edit.HistorySearchKeepTypedText = true
+	ac := NewAutoCompleteMenu(edit)
+	ac.SetPosition(2, 2, 40, 10)
+	fm.Push(ac)
+	ac.choose(1)
+
+	clickSelected := &vtinput.InputEvent{
+		Type: vtinput.MouseEventType, KeyDown: true,
+		ButtonState: vtinput.FromLeft1stButtonPressed,
+		MouseX:      int16(ac.lb.X1 + 1), // #nosec G115 -- test menu coordinates fit in mouse event
+		MouseY:      int16(ac.lb.Y1 + 1), // #nosec G115 -- test menu coordinates fit in mouse event
+	}
+	if !ac.ProcessMouse(clickSelected) {
+		t.Fatal("click on selected history row was not handled")
+	}
+	if !ac.IsDone() {
+		t.Fatal("click on the selected history row left the menu open")
+	}
+	if got := edit.GetText(); got != "git status" {
+		t.Fatalf("closing the menu changed selected value to %q", got)
+	}
+}
+
 func TestAutoComplete_HistorySearchTypingEditsSelectedMatch(t *testing.T) {
 	SetDefaultPalette()
 	fm := FrameManager

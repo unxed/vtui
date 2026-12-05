@@ -711,7 +711,9 @@ func (ac *AutoCompleteMenu) ProcessKey(e *vtinput.InputEvent) bool {
 		}
 		return ac.lb.ProcessKey(e)
 	case vtinput.VK_ESCAPE:
-		ac.restoreSearchText()
+		if !ac.Edit.HistorySearchKeepTypedText || !ac.hasSelectedHistoryItem() {
+			ac.restoreSearchText()
+		}
 		ac.Close()
 		return true
 	case vtinput.VK_TAB:
@@ -848,9 +850,20 @@ func (ac *AutoCompleteMenu) ProcessMouse(e *vtinput.InputEvent) bool {
 	// cursor stays hidden until a row is actually clicked.
 	clicked := e.Type == vtinput.MouseEventType && e.KeyDown && e.ButtonState != 0 &&
 		e.WheelDirection == 0 && ac.lb.GetClickIndex(int(e.MouseY)) >= 0
+	clickedIndex := -1
+	selectedHistoryRow := false
+	if clicked {
+		clickedIndex = ac.lb.GetClickIndex(int(e.MouseY))
+		selectedHistoryRow = ac.Edit.HistorySearchKeepTypedText && ac.hasSelectedHistoryItem() &&
+			ac.lb.SelectPos == clickedIndex
+	}
 	handled := ac.lb.ProcessMouse(e)
 	if handled {
 		if clicked && ac.lb.IsSelectable(ac.lb.SelectPos) {
+			if selectedHistoryRow {
+				ac.Close()
+				return true
+			}
 			ac.choose(ac.lb.SelectPos)
 		}
 	}
