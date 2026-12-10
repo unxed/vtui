@@ -3459,6 +3459,11 @@ func (fm *frameManager) dispatchEvent(ev *vtinput.InputEvent, is_injected bool) 
 				}
 			}
 			canActivateMenu := !topFrame.IsModal() || topFrame.GetType() == TypeMenu || topFrame.GetMenuBar() == activeMenu
+			if ev.MouseEventFlags&vtinput.MouseMoved != 0 && activeMenu != nil && canActivateMenu && !activeMenu.Active && activeMenu.IsVisible() {
+				if activeMenu.ProcessMouse(ev) {
+					return true
+				}
+			}
 			if activeMenu != nil && canActivateMenu && activeMenu.HitTest(mx, my) {
 				if activeMenu.ProcessMouse(ev) {
 					return true

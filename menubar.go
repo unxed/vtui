@@ -14,6 +14,8 @@ type MenuBarItem struct {
 
 type MenuBar struct {
 	mouseSelecting bool
+	hovered        int
+	hasHover       bool
 	Bar
 	Items         []MenuBarItem
 	SelectPos     int
@@ -23,7 +25,8 @@ type MenuBar struct {
 
 func NewMenuBar(items []string) *MenuBar {
 	mb := &MenuBar{
-		Items: make([]MenuBarItem, len(items)),
+		Items:   make([]MenuBarItem, len(items)),
+		hovered: -1,
 	}
 	for i, label := range items {
 		mb.Items[i] = MenuBarItem{Label: label}
@@ -71,14 +74,7 @@ func (mb *MenuBar) DisplayObject(scr *ScreenBuf) {
 		itemAttr := attr
 		hiAttr := Palette[ColMenuBarHighlight]
 
-		// Check if ALL subitems are disabled (simplified logic for top-level)
-		allDisabled := len(item.SubItems) > 0
-		for _, si := range item.SubItems {
-			if !si.Separator && !menuItemDisabled(si) {
-				allDisabled = false
-				break
-			}
-		}
+		allDisabled := menuBarItemDisabled(item)
 
 		if i == mb.SelectPos && mb.Active {
 			itemAttr = Palette[ColMenuBarSelected]
@@ -87,6 +83,9 @@ func (mb *MenuBar) DisplayObject(scr *ScreenBuf) {
 			// Dim the top level menu if it leads to nothing useful
 			itemAttr = DimColor(itemAttr)
 			hiAttr = DimColor(hiAttr)
+		} else if !mb.Active && mb.hasHover && i == mb.hovered && roundedButtonsActive() {
+			itemAttr = roundedControlHoverAttr(itemAttr)
+			hiAttr = roundedControlHoverAttr(hiAttr)
 		}
 
 		p.DrawStringHighlighted(currX, mb.Y1, "  "+item.Label+"  ", itemAttr, hiAttr)
@@ -94,6 +93,16 @@ func (mb *MenuBar) DisplayObject(scr *ScreenBuf) {
 		clean, _, _ := ParseAmpersandString(item.Label)
 		currX += StringWidth("  " + clean + "  ")
 	}
+}
+
+func menuBarItemDisabled(item MenuBarItem) bool {
+	allDisabled := len(item.SubItems) > 0
+	for _, si := range item.SubItems {
+		if !si.Separator && !menuItemDisabled(si) {
+			return false
+		}
+	}
+	return allDisabled
 }
 
 // GetItemX returns the X coordinate of the item at the given index.
@@ -261,6 +270,31 @@ func (mb *MenuBar) ProcessMouse(e *vtinput.InputEvent) bool {
 	}
 
 	mx, my := int(e.MouseX), int(e.MouseY)
+	if e.MouseEventFlags&vtinput.MouseMoved != 0 && !mb.Active {
+		hovered := -1
+		if mb.HitTest(mx, my) && roundedButtonsActive() {
+			for i, item := range mb.Items {
+				x1 := mb.GetItemX(i)
+				var x2 int
+				if i < len(mb.Items)-1 {
+					x2 = mb.GetItemX(i+1) - 1
+				} else {
+					clean, _, _ := ParseAmpersandString(item.Label)
+					x2 = x1 + runewidth.StringWidth("  "+clean+"  ") - 1
+				}
+				if mx >= x1 && mx <= x2 && !menuBarItemDisabled(item) {
+					hovered = i
+					break
+				}
+			}
+		}
+		hasHover := hovered >= 0
+		if mb.hovered != hovered || mb.hasHover != hasHover {
+			mb.hovered = hovered
+			mb.hasHover = hasHover
+			return true
+		}
+	}
 	if !mb.HitTest(mx, my) {
 		return false
 	}
