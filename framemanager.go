@@ -3452,9 +3452,14 @@ func (fm *frameManager) dispatchEvent(ev *vtinput.InputEvent, is_injected bool) 
 					}
 				}
 			}
-			// 3.1.5. Global UI components hit-testing (MenuBar, KeyBar)
+			// 3.1.5. Global UI components hit-testing (MenuBar, KeyBar, StatusLine)
 			if fm.KeyBar != nil && fm.KeyBar.IsVisible() {
 				if fm.KeyBar.ProcessMouse(ev) {
+					return true
+				}
+			}
+			if fm.StatusLine != nil && fm.StatusLine.IsVisible() {
+				if fm.StatusLine.ProcessMouse(ev) {
 					return true
 				}
 			}

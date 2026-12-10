@@ -1,6 +1,10 @@
 package vtui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/unxed/vtinput"
+)
 
 func TestStatusLine_Rendering(t *testing.T) {
 	SetDefaultPalette()
@@ -49,4 +53,38 @@ func TestStatusLine_Truncation(t *testing.T) {
 
 	// Check that at least the start is visible
 	checkCell(t, scr, 0, 0, 'F', Palette[ColKeyBarNum])
+}
+
+func TestStatusLine_RoundedHoverTintsOnlyHintUnderPointer(t *testing.T) {
+	roundedButtonEnv(t, "gogpu", GlyphStyleRounded)
+	SetDefaultPalette()
+	scr := NewSilentScreenBuf()
+	scr.AllocBuf(40, 1)
+	sl := NewStatusLine()
+	sl.Default = []StatusItem{{Key: "F1", Label: "Help"}, {Key: "F2", Label: "Open"}}
+	sl.SetPosition(0, 0, 39, 0)
+	draw := func() *ScreenBuf {
+		out := NewSilentScreenBuf()
+		out.AllocBuf(40, 1)
+		sl.Show(out)
+		return out
+	}
+	base := draw()
+	if !sl.ProcessMouse(&vtinput.InputEvent{Type: vtinput.MouseEventType, MouseX: 2, MouseY: 0, MouseEventFlags: vtinput.MouseMoved}) {
+		t.Fatal("hover change was not reported")
+	}
+	hovered := draw()
+	if sameBackground(base.GetCell(0, 0).Attributes, hovered.GetCell(0, 0).Attributes) {
+		t.Fatal("hint under pointer did not receive a hover tint")
+	}
+	if !sameBackground(base.GetCell(20, 0).Attributes, hovered.GetCell(20, 0).Attributes) {
+		t.Fatal("hint outside pointer received a hover tint")
+	}
+	if !sl.ProcessMouse(&vtinput.InputEvent{Type: vtinput.MouseEventType, MouseX: 39, MouseY: 0, MouseEventFlags: vtinput.MouseMoved}) {
+		t.Fatal("leaving a hint should report the hover clear")
+	}
+	cleared := draw()
+	if !sameBackground(base.GetCell(0, 0).Attributes, cleared.GetCell(0, 0).Attributes) {
+		t.Fatal("hover tint remained after the pointer left the hint")
+	}
 }
