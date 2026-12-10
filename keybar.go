@@ -75,10 +75,12 @@ type KeyBar struct {
 	shiftState bool
 	ctrlState  bool
 	altState   bool
+	hovered    int
+	hasHover   bool
 }
 
 func NewKeyBar() *KeyBar {
-	kb := &KeyBar{}
+	kb := &KeyBar{hovered: -1}
 	return kb
 }
 
@@ -132,19 +134,26 @@ func (kb *KeyBar) ProcessMouse(e *vtinput.InputEvent) bool {
 	if !kb.IsVisible() || e.Type != vtinput.MouseEventType {
 		return false
 	}
+	if e.MouseEventFlags&vtinput.MouseMoved != 0 {
+		hovered := -1
+		if kb.HitTest(int(e.MouseX), int(e.MouseY)) {
+			slot := kb.slotAt(int(e.MouseX))
+			labels, disabled, _ := kb.activeRow()
+			if slot >= 0 && labels[slot] != "" && !disabled[slot] && roundedButtonsActive() {
+				hovered = slot
+			}
+		}
+		hasHover := hovered >= 0
+		if hovered != kb.hovered || hasHover != kb.hasHover {
+			kb.hovered = hovered
+			kb.hasHover = hasHover
+			return true
+		}
+	}
 	if e.ButtonState == vtinput.FromLeft1stButtonPressed && e.KeyDown {
 		mx := int(e.MouseX)
 		if kb.HitTest(mx, int(e.MouseY)) {
-			width := kb.X2 - kb.X1 + 1
-			slotWidth := width / 12
-			if slotWidth < 3 {
-				slotWidth = 3
-			}
-
-			slot := (mx - kb.X1) / slotWidth
-			if slot > 11 {
-				slot = 11
-			}
+			slot := kb.slotAt(mx)
 			if slot >= 0 {
 				vk := uint16(vtinput.VK_F1 + slot)
 				// Синтезируем событие нажатия клавиши с учетом текущих модификаторов (Shift/Ctrl/Alt)
@@ -160,6 +169,22 @@ func (kb *KeyBar) ProcessMouse(e *vtinput.InputEvent) bool {
 		}
 	}
 	return false
+}
+
+func (kb *KeyBar) slotAt(mx int) int {
+	width := kb.X2 - kb.X1 + 1
+	slotWidth := width / 12
+	if slotWidth < 3 {
+		slotWidth = 3
+	}
+	slot := (mx - kb.X1) / slotWidth
+	if slot > 11 {
+		slot = 11
+	}
+	if slot < 0 {
+		return -1
+	}
+	return slot
 }
 
 // activeRow picks the row for the modifiers held now: a combined row when two
@@ -224,8 +249,15 @@ func (kb *KeyBar) DisplayObject(scr *ScreenBuf) {
 		numStr := fmt.Sprintf("%d", i+1)
 		numW := runewidth.StringWidth(numStr)
 		slotNumAttr := numAttr
+		slotTextAttr := textAttr
+		hovered := kb.hasHover && i == kb.hovered && roundedButtonsActive() && !disabled[i] && labels[i] != ""
+		if hovered {
+			slotNumAttr = roundedControlHoverAttr(slotNumAttr)
+			slotTextAttr = roundedControlHoverAttr(slotTextAttr)
+		}
 		if disabled[i] {
 			slotNumAttr = DimColor(slotNumAttr)
+			slotTextAttr = DimColor(slotTextAttr)
 		}
 		scr.Write(x, kb.Y1, StringToCharInfo(numStr, slotNumAttr))
 
@@ -243,7 +275,7 @@ func (kb *KeyBar) DisplayObject(scr *ScreenBuf) {
 			// If label is not empty, use KeyBarText color
 			if label != "" {
 
-				finalAttr := textAttr
+				finalAttr := slotTextAttr
 				if disabled[i] {
 					finalAttr = DimColor(finalAttr)
 				}
@@ -255,7 +287,7 @@ func (kb *KeyBar) DisplayObject(scr *ScreenBuf) {
 				scr.Write(labelX, kb.Y1, StringToCharInfo(label, finalAttr))
 			} else {
 				// For empty labels, just fill the area with the background color
-				scr.FillRect(labelX, kb.Y1, labelX+labelW-1, kb.Y1, ' ', textAttr)
+				scr.FillRect(labelX, kb.Y1, labelX+labelW-1, kb.Y1, ' ', slotTextAttr)
 			}
 		}
 		// 3. Gap is naturally provided by DrawBackground
