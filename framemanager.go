@@ -298,6 +298,7 @@ type frameManager struct {
 	WorkspaceAttentionAttr   uint64
 	workspaceColorsSet       bool
 	workspaceTabHits         []workspaceTabHit
+	workspaceTabHover        int // one-based tab index; zero means no tab is hovered
 	// workspaceDrag is a drag of files resting on the workspace tabs
 	// (dragdrop_workspace.go).
 	workspaceDrag        workspaceDragState
@@ -1733,6 +1734,7 @@ func (fm *frameManager) drawWorkspaceTabs() {
 	fm.workspaceTabHits = fm.workspaceTabHits[:0]
 	fm.workspaceNewTabX = -1
 	if fm.scr == nil || !fm.workspaceTabsVisible() || len(fm.Screens) == 0 {
+		fm.workspaceTabHover = 0
 		return
 	}
 
@@ -1784,6 +1786,9 @@ func (fm *frameManager) drawWorkspaceTabs() {
 			attr = fm.workspaceActiveAttr()
 		} else if screen.NeedsAttention() {
 			attr = fm.workspaceAttentionAttr(baseAttr)
+		}
+		if fm.workspaceTabHover == i+1 {
+			attr = roundedControlHoverAttr(attr)
 		}
 		numberAttr := fm.workspaceNumberAttr(attr)
 		if i != fm.ActiveIdx && screen.NeedsAttention() {
@@ -3340,6 +3345,19 @@ func (fm *frameManager) dispatchEvent(ev *vtinput.InputEvent, is_injected bool) 
 	} else if ev.Type == vtinput.MouseEventType {
 		mx, my := int(ev.MouseX), int(ev.MouseY)
 		if ev.MouseEventFlags&vtinput.MouseMoved != 0 {
+			nextWorkspaceTabHover := 0
+			if my == 0 && fm.workspaceTabsVisible() {
+				for _, hit := range fm.workspaceTabHits {
+					if mx >= hit.x1 && mx <= hit.x2 {
+						nextWorkspaceTabHover = hit.index + 1
+						break
+					}
+				}
+			}
+			if nextWorkspaceTabHover != fm.workspaceTabHover {
+				fm.workspaceTabHover = nextWorkspaceTabHover
+				titleHoverChanged = true
+			}
 			hoveredFrame := -1
 			for i := len(fm.frames) - 1; i >= 0; i-- {
 				if fm.frames[i].HitTest(mx, my) {

@@ -2016,6 +2016,40 @@ func TestFrameManager_OnCtrlInsetTracksCtrlState(t *testing.T) {
 	}
 }
 
+func TestFrameManager_WorkspaceTabHoverTintsOnlyHoveredTab(t *testing.T) {
+	scr := NewSilentScreenBuf()
+	scr.AllocBuf(80, 25)
+	fm := &frameManager{}
+	fm.Init(scr)
+	fm.Push(newMockFrame(0, 0, 80, 25, false))
+	fm.AddScreen(NewWindow(0, 0, 20, 5, "Editor"))
+	fm.ConfigureWorkspaceTabs(WorkspaceTabsMultiple, WorkspaceCtrlTabDirect)
+	fm.ConfigureWorkspaceTabColors(
+		SetRGBBoth(0, 0xAAAAAA, 0x111111),
+		SetRGBBoth(0, 0xAAAAAA, 0x222222),
+		SetRGBBoth(0, 0xFFD75F, 0),
+		SetRGBBoth(0, 0xFF5F5F, 0),
+	)
+
+	fm.drawWorkspaceTabs()
+	if len(fm.workspaceTabHits) != 2 {
+		t.Fatalf("tab hit targets = %d, want 2", len(fm.workspaceTabHits))
+	}
+	firstX := fm.workspaceTabHits[0].x1
+	secondX := fm.workspaceTabHits[1].x1
+	firstBefore := scr.GetCell(firstX, 0).Attributes
+	secondBefore := scr.GetCell(secondX, 0).Attributes
+
+	fm.workspaceTabHover = 1
+	fm.drawWorkspaceTabs()
+	if sameBackground(firstBefore, scr.GetCell(firstX, 0).Attributes) {
+		t.Fatal("hovered workspace tab did not receive a tint")
+	}
+	if !sameBackground(secondBefore, scr.GetCell(secondX, 0).Attributes) {
+		t.Fatal("workspace tab outside the pointer received a hover tint")
+	}
+}
+
 func TestFrameManager_OnCtrlTabsArmAfterFirstCtrlTab(t *testing.T) {
 	scr := NewSilentScreenBuf()
 	scr.AllocBuf(80, 25)
